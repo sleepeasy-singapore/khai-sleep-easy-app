@@ -541,27 +541,24 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
   }
 
   private func guessModel(from advertisementData: [String: Any]) -> Int {
-    return 0
+    if let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)?.lowercased() {
+      if name.contains("watch") || name.contains("pro") || name.contains("checkme") || name.contains("bp") {
+        return 1
+      }
+    }
+    return 4
   }
 
   private func viatomDeviceName(for peripheral: CBPeripheral, advertisementData: [String: Any]) -> String? {
-    var candidates: [String] = []
     if let name = peripheral.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-      candidates.append(name)
+      return name
     }
     if let localName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)?
       .trimmingCharacters(in: .whitespacesAndNewlines),
        !localName.isEmpty {
-      candidates.append(localName)
+      return localName
     }
-
-    for name in candidates {
-      if matchesViatomName(name) {
-        return name
-      }
-    }
-
-    return nil
+    return "Viatom Device"
   }
 
   private func matchesViatomName(_ rawName: String) -> Bool {
