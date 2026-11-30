@@ -37,6 +37,7 @@ import HaemodynamicSummaryCard from "../../../components/live/HaemodynamicSummar
 import { calculateRespiratoryRate } from "../../../service/HaemodynamicCalculations";
 import { BP_CALIBRATION_KEY } from "../../BpCalibration";
 import { showBpFeature, showRrFeature } from "../../../service/AppVariant";
+import { safeNavigate } from "../../../service/Navigation";
 
 const DEFAULT_CHART_ORDER = ["spo2", "pr", "bp", "rr", "motion", "ppg"];
 const CHART_ORDER_KEY = "settings:chart_order";
@@ -277,7 +278,7 @@ export default function Home() {
 
   const handleScan = () => {
     clearOfflineDevice();
-    router.push("/(tabs)/home/Scan");
+    safeNavigate(() => router.push("/(tabs)/home/Scan"));
   };
 
   const [calibrationTime, setCalibrationTime] = useState<number | null>(null);
@@ -723,7 +724,7 @@ export default function Home() {
                         calibrationTimes={effectiveCalibTimes}
                         calibrationCount={effectiveCalibCount}
                         extraHeaderLabel={effectiveStabilizing ? "Stabilizing..." : undefined}
-                        onPressCalibration={() => router.push("/BpCalibration?from=home")}
+                        onPressCalibration={() => safeNavigate(() => router.push("/BpCalibration?from=home"))}
                         onMoveUp={index > 0 ? () => moveChartUp("bp") : undefined}
                         onMoveDown={index < chartOrder.length - 1 ? () => moveChartDown("bp") : undefined}
                       />
@@ -817,7 +818,7 @@ export default function Home() {
                           calibrationTimes={effectiveCalibTimes}
                           calibrationCount={effectiveCalibCount}
                           extraHeaderLabel={effectiveStabilizing ? "Stabilizing..." : undefined}
-                          onPressCalibration={() => router.push("/BpCalibration?from=home")}
+                          onPressCalibration={() => safeNavigate(() => router.push("/BpCalibration?from=home"))}
                         />
                       </View>
                     )}

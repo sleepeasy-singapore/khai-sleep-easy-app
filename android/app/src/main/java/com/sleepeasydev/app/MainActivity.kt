@@ -1,4 +1,4 @@
-package com.sleepeasy.app.distributor
+package com.sleepeasydev.app
 
 import android.os.Build
 import android.os.Bundle

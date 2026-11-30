@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { useTheme } from "../theme/ThemeProvider";
+import { safeNavigate } from "../service/Navigation";
 import SettingsCard from "./SettingsCard";
 import SettingsRow from "./SettingsRow";
 import type { Card, ListItem } from "../types/settings";
@@ -45,7 +46,7 @@ export default function SettingsList({
   // Handler for route navigation
   const onPressRow = useCallback((route?: string) => {
     if (!route) return;
-    router.push(route);
+    safeNavigate(() => router.push(route));
   }, []);
 
   // Prepare layout for Settings Page flat list

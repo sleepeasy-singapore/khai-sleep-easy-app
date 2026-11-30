@@ -56,26 +56,39 @@ export const uploadCsv = async (params: {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (authHeader) headers.Authorization = authHeader;
 
-  const res = await fetch(`${baseURL}/staff/o2ring-data/upload.php`, {
-    method: "POST",
-    headers,
-    body: form,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout for large overnight CSVs
 
-  const data = await res.json().catch(() => ({} as any));
+  try {
+    const res = await fetch(`${baseURL}/staff/o2ring-data/upload.php`, {
+      method: "POST",
+      headers,
+      body: form,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
 
-  if (res.status === 409) {
-    // duplicate filename -> treat as uploaded
-    return true;
+    const data = await res.json().catch(() => ({} as any));
+
+    if (res.status === 409) {
+      // duplicate filename -> treat as uploaded
+      return true;
+    }
+
+    if (res.ok && (data?.status === 200 || res.status === 200)) {
+      return true;
+    }
+
+    throw new Error(
+      `uploadCsv failed: status=${res.status}, payload=${JSON.stringify(data)}`
+    );
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err.name === 'AbortError') {
+      throw new Error("Upload timed out (large session file). Please check your connection and try again.");
+    }
+    throw err;
   }
-
-  if (res.ok && (data?.status === 200 || res.status === 200)) {
-    return true;
-  }
-
-  throw new Error(
-    `uploadCsv failed: status=${res.status}, payload=${JSON.stringify(data)}`
-  );
 };
 
 /**
