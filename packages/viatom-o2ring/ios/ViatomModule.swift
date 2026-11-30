@@ -36,6 +36,10 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
     "o2 watch",
     "oxylink",
     "babyo2",
+    "watch",
+    "pro",
+    "bp",
+    "lepu",
     "sleep"
   ]
   private var isScanning = false
@@ -550,15 +554,23 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
   }
 
   private func viatomDeviceName(for peripheral: CBPeripheral, advertisementData: [String: Any]) -> String? {
+    var candidates: [String] = []
     if let name = peripheral.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-      return name
+      candidates.append(name)
     }
     if let localName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)?
       .trimmingCharacters(in: .whitespacesAndNewlines),
        !localName.isEmpty {
-      return localName
+      candidates.append(localName)
     }
-    return "Viatom Device"
+
+    for name in candidates {
+      if matchesViatomName(name) {
+        return name
+      }
+    }
+
+    return nil
   }
 
   private func matchesViatomName(_ rawName: String) -> Bool {
