@@ -25,22 +25,18 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
   private var permissionContinuations: [CheckedContinuation<Bool, Never>] = []
   private var pendingPowerOnContinuations: [CheckedContinuation<Void, Error>] = []
   private let supportedViatomNameTokens: [String] = [
-    "o2ring",
-    "o2 ring",
-    "wearo2",
-    "wear o2",
-    "kidso2",
-    "kids o2",
+    "o2",
+    "vt",
+    "pc",
+    "vtm",
     "checkme",
-    "o2w",
-    "o2 watch",
-    "oxylink",
-    "babyo2",
+    "wear",
+    "sleep",
+    "ring",
     "watch",
-    "pro",
+    "band",
     "bp",
-    "lepu",
-    "sleep"
+    "lepu"
   ]
   private var isScanning = false
   private var isServiceReady = false

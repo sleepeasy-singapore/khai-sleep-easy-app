@@ -1,12 +1,12 @@
-# Strict Viatom BLE Token Filtering Walkthrough
+# Broad Viatom Device Prefix Tokens Walkthrough
 
 Successfully updated [ViatomModule.swift](file:///C:/Users/Wei Lin/Documents/GitHub/khai-sleep-easy-app/packages/viatom-o2ring/ios/ViatomModule.swift).
 
-## Changes Grade
+## Changes Made
 
 ### iOS Native Module (`ViatomModule.swift`)
-- **Strict Viatom Name Token Filtering (`matchesViatomName`)**: Restored strict name filtering in `viatomDeviceName` using an expanded list of supported Viatom/Wellue tokens (`o2ring`, `wearo2`, `kidso2`, `checkme`, `o2w`, `oxylink`, `watch`, `pro`, `bp`, `lepu`, `sleep`). This filters out non-Viatom devices (headphones, TVs, third-party fitness trackers) while keeping all legitimate Viatom rings and smartwatches visible in the scan list.
+- **Broad Viatom Manufacturing Prefixes (`supportedViatomNameTokens`)**: Expanded name matching tokens to include core Viatom hardware prefixes (`"o2"`, `"vt"`, `"pc"`, `"vtm"`, `"checkme"`, `"wear"`, `"sleep"`, `"ring"`, `"watch"`, `"band"`, `"bp"`, `"lepu"`). This ensures watches, watch pro max models, and rings all display during scanning while still filtering out unrelated household Bluetooth items.
 
 ## Verification Results
 - Verified with `analyze_file` (0 errors found).
-- BLE scanning filters out non-Viatom devices cleanly.
+- Broad prefix tokens configured successfully.
