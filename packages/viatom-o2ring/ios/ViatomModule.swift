@@ -27,6 +27,16 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
   private let supportedViatomNameTokens: [String] = [
     "o2ring",
     "o2 ring",
+    "wearo2",
+    "wear o2",
+    "kidso2",
+    "kids o2",
+    "checkme",
+    "o2w",
+    "o2 watch",
+    "oxylink",
+    "babyo2",
+    "sleep"
   ]
   private var isScanning = false
   private var isServiceReady = false
