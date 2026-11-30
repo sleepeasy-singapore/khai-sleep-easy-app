@@ -45,6 +45,7 @@ const CHART_ORDER_KEY = "settings:chart_order";
 const isWatchDevice = (name?: string) => {
   const n = (name || "").toLowerCase().replace(/[\s_-]/g, "");
   if (n.includes("kidso2") || n.includes("o2ring") || n.includes("wearo2")) return false;
+  if (/^o2\s*\d+/i.test(name || "")) return true;
   return /watch|band|wrist|o2w|checkme|o2m/i.test(n);
 };
 
