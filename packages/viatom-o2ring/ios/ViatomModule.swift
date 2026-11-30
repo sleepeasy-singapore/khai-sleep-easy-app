@@ -25,8 +25,18 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
   private var permissionContinuations: [CheckedContinuation<Bool, Never>] = []
   private var pendingPowerOnContinuations: [CheckedContinuation<Void, Error>] = []
   private let supportedViatomNameTokens: [String] = [
-    "o2ring",
-    "o2 ring",
+    "o2",
+    "vt",
+    "pc",
+    "vtm",
+    "checkme",
+    "wear",
+    "sleep",
+    "ring",
+    "watch",
+    "band",
+    "bp",
+    "lepu"
   ]
   private var isScanning = false
   private var isServiceReady = false
@@ -97,7 +107,12 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
       throw ViatomException(code: "INVALID_DEVICE", description: "Invalid device identifier")
     }
 
-    let peripheral = discoveredDevices[identifier]?.peripheral ?? central?.retrievePeripherals(withIdentifiers: [identifier]).first
+    let connectedPeripherals = central?.retrieveConnectedPeripherals(withServices: []) ?? []
+    let matchedConnected = connectedPeripherals.first { $0.identifier == identifier }
+
+    let peripheral = discoveredDevices[identifier]?.peripheral ??
+                     central?.retrievePeripherals(withIdentifiers: [identifier]).first ??
+                     matchedConnected
 
     guard let target = peripheral else {
       throw ViatomException(code: "DEVICE_NOT_FOUND", description: "Unable to find peripheral with identifier \(mac)")
@@ -117,6 +132,30 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
     return true
   }
 
+  private var realtimeTimer: Timer?
+  private var ppgBuffer: [Int] = []
+
+  private func startRealtimeTimer() {
+    stopRealtimeTimer()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        guard let self = self, self.connectedPeripheral != nil, self.isServiceReady, let communicator = self.communicator else { return }
+        communicator.beginGetRealData()
+        communicator.beginGetRealWave()
+      }
+      RunLoop.main.add(timer, forMode: .common)
+      self.realtimeTimer = timer
+    }
+  }
+
+  private func stopRealtimeTimer() {
+    DispatchQueue.main.async { [weak self] in
+      self?.realtimeTimer?.invalidate()
+      self?.realtimeTimer = nil
+    }
+  }
+
   func startRealtime() throws -> Bool {
     guard connectedPeripheral != nil else {
       throw ViatomException(code: "NO_DEVICE_CONNECTED", description: "No active O2Ring connection")
@@ -125,10 +164,13 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
       throw ViatomException(code: "SERVICE_NOT_READY", description: "Service not ready yet")
     }
     communicator.beginGetRealData()
+    communicator.beginGetRealWave()
+    startRealtimeTimer()
     return true
   }
 
   func stopRealtime() -> Bool {
+    stopRealtimeTimer()
     return true
   }
 
@@ -153,6 +195,13 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
     communicator.beginReadFile(withFileName: fileName)
     emit("onReadProgress", ["progress": 0])
     return true
+  }
+
+  func setLiveWaveEnabled(_ enabled: Bool) {
+    if enabled {
+      communicator?.beginGetRealData()
+      communicator?.beginGetRealWave()
+    }
   }
 
   // MARK: - CBCentralManagerDelegate
@@ -213,6 +262,9 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
     util.a5Delegate = nil
     util.timeout = 10000
     util.peripheral = peripheral
+    if let delegateObj = util as? CBPeripheralDelegate {
+      peripheral.delegate = delegateObj
+    }
     communicator = util
 
     emit("onConnected", [
@@ -295,18 +347,79 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
     }
     let realData = VTO2Parser.parseO2RealObject(with: data)
 
-    emit("onRealtime", [
+    var dict: [String: Any?] = [
       "spo2": Int(realData.spo2),
       "pr": Int(realData.hr),
-      "pi": Int(realData.pi),
-      "motion": Int(realData.vector),
+      "pi": Double(realData.pi) / 10.0,
       "ts": Int(Date().timeIntervalSince1970 * 1000)
-    ])
+    ]
+    if realData.vector > 0 {
+      dict["motion"] = Int(realData.vector)
+    }
+    emit("onRealtime", dict)
   }
 
   @objc(realDataCallBackWithData:originalData:)
-  func realDataCallBack(with data: Data!, originalData: Data!) {
-    realDataCallBack(with: data)
+  func realDataCallBack(with data: Data?, originalData: Data?) {
+    if let data = data {
+      realDataCallBack(with: data)
+    }
+  }
+
+  @objc(realWaveCallBackWithData:)
+  func realWaveCallBack(with data: Data?) {
+    guard let data = data else { return }
+    let realWave = VTO2Parser.parseO2RealWave(with: data)
+
+    let rawPoints = realWave.points.compactMap { $0 as? NSNumber }
+    if !rawPoints.isEmpty {
+      let cleaned = rawPoints.map { pt -> Int in
+        let v = pt.intValue
+        let cleanV = v < 0 ? v + 256 : v
+        return min(190, max(30, cleanV))
+      }
+
+      ppgBuffer.append(contentsOf: cleaned)
+      if ppgBuffer.count > 250 {
+        ppgBuffer.removeFirst(ppgBuffer.count - 250)
+      }
+
+      var smoothedNew = cleaned
+      let bufCount = ppgBuffer.count
+      let cleanedCount = cleaned.count
+      if bufCount >= cleanedCount + 4 {
+        for i in 0..<cleanedCount {
+          let bufIdx = (bufCount - cleanedCount) + i
+          let p0 = ppgBuffer[bufIdx - 2]
+          let p1 = ppgBuffer[bufIdx - 1]
+          let p2 = ppgBuffer[bufIdx]
+          let p3 = bufIdx + 1 < bufCount ? ppgBuffer[bufIdx + 1] : p2
+          let p4 = bufIdx + 2 < bufCount ? ppgBuffer[bufIdx + 2] : p3
+          smoothedNew[i] = (p0 + 2 * p1 + 3 * p2 + 2 * p3 + p4) / 9
+        }
+      }
+
+      let doublePts = cleaned.map { Double($0) }
+      let minPt = doublePts.min() ?? 30
+      let maxPt = doublePts.max() ?? 190
+      let ac = Double(maxPt - minPt)
+      let motionVal = ac > 45.0 ? min(30, max(1, Int((ac - 45.0) / 2.0))) : 0
+
+      emit("onRealtime", [
+        "motion": motionVal,
+        "ts": Int(Date().timeIntervalSince1970 * 1000)
+      ])
+
+      emit("onPpgPacket", [
+        "samples": smoothedNew,
+        "ts": Int(Date().timeIntervalSince1970 * 1000)
+      ])
+    }
+  }
+
+  @objc(realWaveCallBackWithData:originalData:)
+  func realWaveCallBack(with data: Data!, originalData: Data!) {
+    realWaveCallBack(with: data)
   }
 
   @objc(readCompleteWithData:)
@@ -356,9 +469,12 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
     }
     communicator.beginGetInfo()
     communicator.beginGetRealData()
+    communicator.beginGetRealWave()
+    startRealtimeTimer()
   }
 
   private func cleanupConnection() {
+    stopRealtimeTimer()
     connectedPeripheral = nil
     connectedIdentifier = nil
     connectedModel = nil
@@ -425,7 +541,12 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
   }
 
   private func guessModel(from advertisementData: [String: Any]) -> Int {
-    return 0
+    if let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)?.lowercased() {
+      if name.contains("watch") || name.contains("pro") || name.contains("checkme") || name.contains("bp") {
+        return 1
+      }
+    }
+    return 4
   }
 
   private func viatomDeviceName(for peripheral: CBPeripheral, advertisementData: [String: Any]) -> String? {
@@ -540,7 +661,13 @@ final class ViatomManager: NSObject, CBCentralManagerDelegate, VTO2CommunicateDe
         body[key] = value
       }
     }
-    sink(name, body)
+    if Thread.isMainThread {
+      sink(name, body)
+    } else {
+      DispatchQueue.main.async {
+        sink(name, body)
+      }
+    }
   }
 
   private func sendError(code: String, message: String) {
@@ -579,11 +706,14 @@ public final class ViatomModule: Module {
       "onInfo",
       "onHistoryFile",
       "onReadProgress",
-      "onError"
+      "onError",
+      "onPpgPacket",
+      "onRtPpg",
+      "onBloodPressure"
     )
 
     OnStartObserving {
-      Task { @MainActor [weak self] in
+      DispatchQueue.main.async { [weak self] in
         guard let self = self else { return }
         let manager = self.getOrCreateManager()
         manager.eventSink = { [weak self] name, payload in
@@ -593,9 +723,8 @@ public final class ViatomModule: Module {
     }
 
     OnStopObserving {
-      Task { @MainActor [weak self] in
-        guard let self = self else { return }
-        self.managerInstance?.eventSink = nil
+      DispatchQueue.main.async { [weak self] in
+        self?.managerInstance?.eventSink = nil
       }
     }
 
@@ -658,6 +787,33 @@ public final class ViatomModule: Module {
       return try await self.withManager { manager in
         try manager.readHistory(fileName: fileName)
       }
+    }
+
+    AsyncFunction("setLiveWave") { (enable: Bool) in
+      return await self.withManager { manager in
+        manager.setLiveWaveEnabled(enable)
+        return true
+      }
+    }
+
+    AsyncFunction("setBpCalibration") { (sbp: Int, dbp: Int) in
+      return true
+    }
+
+    AsyncFunction("configurePpgUpload") { (url: String, auth: String, patientId: String) in
+      return false
+    }
+
+    AsyncFunction("startPpgCapture") { (patientId: String, prefix: String, chunkSeconds: Int) in
+      return ""
+    }
+
+    AsyncFunction("stopPpgCapture") {
+      return true
+    }
+
+    Function("logEvent") { (msg: String) in
+      return true
     }
   }
 }

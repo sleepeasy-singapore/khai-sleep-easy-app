@@ -1,41 +1,44 @@
-import { router, useRootNavigationState } from "expo-router";
+import { router } from "expo-router";
 import { useEffect } from "react";
+import { View, ActivityIndicator } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useShareIntentContext } from "expo-share-intent";
 
 /**
- * This page is just to redirect users to the actual home page due to how expo router works
+ * Root router entry: checks session storage and routes immediately to Welcome or Home.
  */
 export default function Index() {
-  const { hasShareIntent, shareIntent } = useShareIntentContext();
-  const navState = useRootNavigationState();
-
   useEffect(() => {
-    if (!navState?.key) return;
+    let isMounted = true;
 
-    /**
-     * Check if patient ID and No Share Intent exist before push user to Home Page.
-     */
     const checkAndNavigate = async () => {
-      const storedId = await AsyncStorage.getItem("patientID");
+      try {
+        console.log("[BOOT 2] Index Router Reading AsyncStorage patientID...");
+        const storedId = await AsyncStorage.getItem("patientID").catch(() => null);
+        if (!isMounted) return;
 
-      // If share intent exists route to Share (highest priority)
-      if (hasShareIntent && shareIntent) {
-        router.replace("/Share");
-        return;
+        console.log("[BOOT 3] Patient ID read:", storedId);
+
+        if (!storedId) {
+          router.replace("/Welcome");
+        } else {
+          router.replace("/(tabs)/home");
+        }
+      } catch (e) {
+        console.error("Error@app/index.tsx:", e);
+        if (isMounted) router.replace("/Welcome");
       }
-
-      // If no ID found route to Welcome, otherwise go Home
-      if (!storedId) {
-        router.replace("/Welcome");
-        return;
-      }
-
-      router.replace("/WelcomeBack");
     };
 
     checkAndNavigate();
-  }, [navState?.key, hasShareIntent, shareIntent]);
 
-  return null;
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: "#ffffff", justifyContent: "center", alignItems: "center" }}>
+      <ActivityIndicator size="large" color="#22c55e" />
+    </View>
+  );
 }

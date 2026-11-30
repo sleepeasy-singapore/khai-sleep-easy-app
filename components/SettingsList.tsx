@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { useTheme } from "../theme/ThemeProvider";
+import { safeNavigate } from "../service/Navigation";
 import SettingsCard from "./SettingsCard";
 import SettingsRow from "./SettingsRow";
 import type { Card, ListItem } from "../types/settings";
@@ -45,7 +46,7 @@ export default function SettingsList({
   // Handler for route navigation
   const onPressRow = useCallback((route?: string) => {
     if (!route) return;
-    router.push(route);
+    safeNavigate(() => router.push(route));
   }, []);
 
   // Prepare layout for Settings Page flat list
@@ -71,7 +72,7 @@ export default function SettingsList({
       items.push({ kind: "spacer", id: c.id + "-gap" });
     });
 
-    if (ctaFlag.enabled) items.push({ kind: "cta" });
+    if (ctaFlag?.enabled) items.push({ kind: "cta" });
     return items;
   }, [cards]);
 
@@ -87,7 +88,7 @@ export default function SettingsList({
 
     if (item.kind === "section") {
       return (
-        <View style={{ paddingHorizontal: 20, marginTop: 4, marginBottom: 8 }}>
+        <View style={{ paddingHorizontal: 20, marginTop: 4, marginBottom: 4 }}>
           <Text style={{ color: C.sub, ...F.sectionLabel }}>{item.label}</Text>
         </View>
       );
@@ -113,7 +114,7 @@ export default function SettingsList({
                   type={row.type}
                   title={row.title}
                   icon={row.icon}
-                  switchValue={isDarkRow ? isDark : isSelected}
+                  switchValue={isDarkRow ? isDark : (isSelected ?? switchValues?.[row.id] ?? row.switchValue)}
                   onToggleSwitch={
                     row.type === "switch"
                       ? (next) => onToggleSwitch?.(row.id, next)
@@ -171,10 +172,10 @@ export default function SettingsList({
     }
 
     if (item.kind === "spacer") {
-      return <View style={{ height: 12 }} />;
+      return <View style={{ height: 6 }} />;
     }
 
-    return <View style={{ height: 8 }} />;
+    return <View style={{ height: 4 }} />;
   };
 
   return (

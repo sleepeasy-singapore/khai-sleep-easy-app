@@ -6,6 +6,19 @@ import React, {
   useState,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Dimensions, PixelRatio, Platform } from "react-native";
+
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const scale = SCREEN_WIDTH / 392;
+
+export function normalize(size: number): number {
+  const newSize = size * scale;
+  if (Platform.OS === "ios") {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize));
+  } else {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize)) - 0.5;
+  }
+}
 
 // --------------------
 // Define types
@@ -72,10 +85,7 @@ export const ThemeProvider: React.FC<React.PropsWithChildren> = ({
   // Decide whether app should be dark:
   // - if user forced "dark" - true
   // - if user forced "light" - false
-  const isDark = useMemo(() => {
-    if (mode === "dark") return true;
-    if (mode === "light") return false;
-  }, [mode]);
+  const isDark = useMemo(() => mode === "dark", [mode]);
 
   // Change colors based on isDark
   const colors = useMemo(
@@ -125,11 +135,7 @@ export const ThemeProvider: React.FC<React.PropsWithChildren> = ({
     [colors]
   );
 
-  const componentStyle = useMemo(() => {
-    button: {
-      backgroundColor: colors.tint;
-    }
-  }, []);
+
 
   // Final value shared across the app
   const value: ThemeContextValue = {
